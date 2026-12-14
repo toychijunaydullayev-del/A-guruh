@@ -334,7 +334,7 @@ async def final_exam(message: Message):
     async with get_pool().acquire() as c:
         existing = await c.fetchrow("SELECT * FROM exam_attempts WHERE user_id=$1", uid)
         qcount = await c.fetchval("SELECT COUNT(*) FROM exam_questions")
-    if existing:
+        if existing:
         if existing["is_submitted"]:
             await message.answer(f"✅ Yakuniy sinov topshirilgan: {existing['correct_count']}/{existing['total_count']} "
                                  f"({float(existing['percentage']):.1f}%)\n"
@@ -344,12 +344,12 @@ async def final_exam(message: Message):
         return
     if qcount < config.final_question_count:
         await message.answer(
-    "⏳ Yakuniy sinovga qatnashib pul mukofotiga ega bo'ling va o'z darajangizni aniqlang.\n"
-    "Sinov 28-dekabr kuni Ishtixon sh. Kelajak markazi binosida bo'lib o'tadi.\n"
-    "<b>Mukofot jamg'armasi grant va pul 2 550 000</b>",
-    parse_mode="HTML",
-)
-return
+            "⏳ Yakuniy sinovga qatnashib pul mukofotiga ega bo'ling va o'z darajangizni aniqlang.\n"
+            "Sinov 28-dekabr kuni Ishtixon sh. Kelajak markazi binosida bo'lib o'tadi.\n"
+            "<b>Mukofot jamg'armasi grant va pul 2 550 000</b>",
+            parse_mode="HTML",
+        )
+        return
     async with get_pool().acquire() as c:
         rows = await c.fetch("SELECT * FROM exam_questions ORDER BY random() LIMIT $1", config.final_question_count)
         ids = [r["id"] for r in rows]
@@ -596,10 +596,10 @@ async def about(message: Message):
 async def teacher_menu(message: Message):
     if not await ensure_member_message(message) or not await require_user(message): return
     await message.answer(
-        "👨‍🏫 <b>USTOZ BO'LIMI</b>\n\n"
-        "Quyidagi bo'limlardan birini tanlang 👇",
-        reply_markup=teacher_kb()
-    )
+    "👨‍🏫 <b>USTOZ BO'LIMI</b>\n\nQuyidagi bo'limlardan birini tanlang 👇",
+    reply_markup=teacher_kb(),
+    parse_mode="HTML",
+)
 
 @dp.callback_query(F.data.startswith("t:"))
 async def teacher_section(call: CallbackQuery):
