@@ -398,9 +398,9 @@ async def final_exam(message: Message):
         return
     if qcount < config.final_question_count:
         await message.answer(
-            "⏳ Yakuniy sinovga qatnashib pul mukofotiga ega bo'ling va o'z darajangizni aniqlang.\n"
-            "Sinov 28-dekabr kuni Ishtixon sh. Kelajak markazi binosida bo'lib o'tadi.\n"
-            "<b>Mukofot jamg'armasi grant va pul 2 550 000</b>",
+            "⏳ Yakuniy sinovga qatnashib pul mukofotiga ega bo'ling va o'z darajangizni aniqlang.\n\n"
+            "Sinov 28-dekabr kuni Ishtixon sh. Kelajak markazi binosida bo'lib o'tadi. Mo'ljal Hokimyat\n"
+            "<b>Mukofot jamg'armasi grant va pul 2 550 000 so'm</b>",
             parse_mode="HTML",
         )
         return
@@ -656,7 +656,7 @@ async def about(message: Message):
         f"📝 Yakuniy sinov: Kelajak markazida {config.final_question_count} savol, 100 daqiqa\n"
         "🏆 Natijalar 1000 ballik ichki reytingga o'tkaziladi.\n"
         "🎓 A+ GURUHIGA faqat 20 ta eng yuqori natija olganlar qabul qilinadi.\n"
-        "Har oy yangi kuchi o'quvchi qabul qilinishi mumkin. Bir o'quvchi ketadi o'rniga bir kuchi o'quvchi olinadi.\n"
+        "Har oy yangi kuchli o'quvchi qabul qilinishi mumkin. Bir o'quvchi ketadi o'rniga bir kuchli o'quvchi olinadi.\n"
         "Ikkita o'quvchi bepul o'qish uchun grant yutishi mumkin 3 oy imkoniyat bor\n\n"
         "🚀 Maqsad — A+ olish!"
     )
