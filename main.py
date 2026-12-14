@@ -15,6 +15,24 @@ from app.certificates import make_certificate
 bot = Bot(config.bot_token)
 dp = Dispatcher(storage=MemoryStorage())
 
+MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+
+def progress_bar(pct: float, length: int = 10) -> str:
+    filled = int(round(pct / 100 * length))
+    return "🟩" * filled + "⬜" * (length - filled)
+
+
+def result_emoji(pct: float) -> str:
+    if pct >= 90:
+        return "🏆🔥 Ajoyib natija! A+ darajasi!"
+    if pct >= 70:
+        return "🎉👏 Juda yaxshi! Davom eting!"
+    if pct >= 50:
+        return "💪🙂 Yomon emas, yana bir oz harakat!"
+    return "📖🌱 Hech qisi yo'q, takrorlash bilan yaxshilanadi!"
+
+
 def is_admin(uid: int) -> bool:
     return uid in config.admin_ids
 
@@ -32,14 +50,14 @@ async def get_user(uid):
 async def require_user(message: Message) -> bool:
     user = await get_user(message.from_user.id)
     if not user:
-        await message.answer("Avval /start orqali ro'yxatdan o'ting.")
+        await message.answer("🔐 Avval /start orqali ro'yxatdan o'ting.")
         return False
     return True
 
 async def ensure_member_message(message: Message):
     if not await is_subscribed(message.from_user.id):
         await message.answer(
-            "Botdan foydalanish uchun avval @Ishtixonkimyo kanaliga obuna bo'ling.",
+            "📢 Botdan foydalanish uchun avval @Ishtixonkimyo kanaliga obuna bo'ling.",
             reply_markup=subscribe_kb(config.channel_url)
         )
         return False
@@ -47,8 +65,8 @@ async def ensure_member_message(message: Message):
 
 async def ensure_member_callback(call: CallbackQuery):
     if not await is_subscribed(call.from_user.id):
-        await call.answer("Avval kanalga obuna bo'ling.", show_alert=True)
-        await call.message.answer("Kanalga obuna bo'ling va qayta tekshiring.",
+        await call.answer("📢 Avval kanalga obuna bo'ling.", show_alert=True)
+        await call.message.answer("📢 Kanalga obuna bo'ling va qayta tekshiring. ✅",
                                   reply_markup=subscribe_kb(config.channel_url))
         return False
     return True
@@ -57,44 +75,46 @@ async def ensure_member_callback(call: CallbackQuery):
 async def start(message: Message, state: FSMContext):
     if not await is_subscribed(message.from_user.id):
         await message.answer(
-            f"Assalomu alaykum! {config.project_name} botiga xush kelibsiz.\n"
-            "Ro'yxatdan o'tishdan oldin kanalga obuna bo'lishingiz kerak.",
+            f"👋 Assalomu alaykum! {config.project_name} botiga xush kelibsiz! 🎓✨\n\n"
+            "📝 Ro'yxatdan o'tishdan oldin <b>natijalar e'lon qilinadigan va A+ olish yo'lidagi "
+            "xatolarni tuzatish o'rgatiladigan</b> kanalga obuna bo'ling 👇",
             reply_markup=subscribe_kb(config.channel_url)
         )
         return
     user = await get_user(message.from_user.id)
     if user:
         await message.answer(
-            f"Xush kelibsiz, {user['full_name']}!\n15 kunlik A+ PROJECT 2027 davom etmoqda.",
+            f"👋 Xush kelibsiz, {user['full_name']}! 🌟\n"
+            "🚀 15 kunlik A+ PROJECT 2027 davom etmoqda. Omad! 💪",
             reply_markup=main_menu(is_admin(message.from_user.id))
         )
         return
     await state.set_state(Registration.full_name)
-    await message.answer("Ro'yxatdan o'tish.\nIsm-familiyangizni to'liq kiriting:")
+    await message.answer("📋 Ro'yxatdan o'tish.\n👤 Ism-familiyangizni to'liq kiriting:")
 
 @dp.callback_query(F.data == "check_sub")
 async def check_sub(call: CallbackQuery, state: FSMContext):
     if not await is_subscribed(call.from_user.id):
-        await call.answer("Obuna aniqlanmadi. Kanalga qo'shiling.", show_alert=True)
+        await call.answer("❌ Obuna aniqlanmadi. Kanalga qo'shiling.", show_alert=True)
         return
-    await call.answer("Obuna tasdiqlandi!")
+    await call.answer("✅ Obuna tasdiqlandi!")
     user = await get_user(call.from_user.id)
     if user:
-        await call.message.answer("Obuna tasdiqlandi. Asosiy menyu:",
+        await call.message.answer("✅ Obuna tasdiqlandi. 🏠 Asosiy menyu:",
                                   reply_markup=main_menu(is_admin(call.from_user.id)))
     else:
         await state.set_state(Registration.full_name)
-        await call.message.answer("Ro'yxatdan o'tish.\nIsm-familiyangizni to'liq kiriting:")
+        await call.message.answer("📋 Ro'yxatdan o'tish.\n👤 Ism-familiyangizni to'liq kiriting:")
 
 @dp.message(Registration.full_name)
 async def reg_name(message: Message, state: FSMContext):
     if len(message.text.strip()) < 5:
-        await message.answer("Iltimos, ism-familiyangizni to'liq kiriting.")
+        await message.answer("⚠️ Iltimos, ism-familiyangizni to'liq kiriting.")
         return
     await state.update_data(full_name=message.text.strip())
     await state.set_state(Registration.phone)
     from aiogram.types import ReplyKeyboardMarkup, KeyboardButton
-    await message.answer("Telefon raqamingizni yuboring:",
+    await message.answer("📞 Telefon raqamingizni yuboring:",
         reply_markup=ReplyKeyboardMarkup(
             keyboard=[[KeyboardButton(text="📱 Telefon raqamni yuborish", request_contact=True)]],
             resize_keyboard=True, one_time_keyboard=True))
@@ -103,29 +123,29 @@ async def reg_name(message: Message, state: FSMContext):
 async def reg_phone(message: Message, state: FSMContext):
     phone = message.contact.phone_number if message.contact else (message.text or "").strip()
     if len(phone) < 7:
-        await message.answer("Telefon raqamini yuboring yoki yozing.")
+        await message.answer("⚠️ Telefon raqamini yuboring yoki yozing.")
         return
     await state.update_data(phone=phone)
     await state.set_state(Registration.school)
-    await message.answer("Maktabingiz yoki ta'lim muassasangiz nomini yozing:")
+    await message.answer("🏫 Maktabingiz yoki ta'lim muassasangiz nomini yozing:")
 
 @dp.message(Registration.school)
 async def reg_school(message: Message, state: FSMContext):
     await state.update_data(school=message.text.strip())
     await state.set_state(Registration.grade)
     from aiogram.types import ReplyKeyboardMarkup, KeyboardButton
-    await message.answer("Sinfingizni tanlang:", reply_markup=ReplyKeyboardMarkup(
+    await message.answer("🎒 Sinfingizni tanlang:", reply_markup=ReplyKeyboardMarkup(
         keyboard=[[KeyboardButton(text="9-sinf"), KeyboardButton(text="10-sinf"),
                    KeyboardButton(text="11-sinf")]], resize_keyboard=True, one_time_keyboard=True))
 
 @dp.message(Registration.grade)
 async def reg_grade(message: Message, state: FSMContext):
     if message.text not in ("9-sinf", "10-sinf", "11-sinf"):
-        await message.answer("9-sinf, 10-sinf yoki 11-sinfni tanlang.")
+        await message.answer("⚠️ 9-sinf, 10-sinf yoki 11-sinfni tanlang.")
         return
     await state.update_data(grade=message.text)
     await state.set_state(Registration.district)
-    await message.answer("Tuman / hududingizni yozing:")
+    await message.answer("📍 Tuman / hududingizni yozing:")
 
 @dp.message(Registration.district)
 async def reg_district(message: Message, state: FSMContext):
@@ -141,8 +161,11 @@ async def reg_district(message: Message, state: FSMContext):
              data["school"], data["grade"], message.text.strip())
     await state.clear()
     await message.answer(
-        "✅ Ro'yxatdan o'tish yakunlandi!\n"
-        "Ballar dars testlari (20%) va yakuniy sinov (80%) asosida hisoblanadi.",
+        "🎉✅ Ro'yxatdan o'tish yakunlandi! Xush kelibsiz! 🥳\n\n"
+        "📊 Ballar quyidagicha hisoblanadi:\n"
+        "📚 Dars testlari — 20%\n"
+        "📝 Yakuniy sinov — 80%\n\n"
+        "🚀 Muvaffaqiyatlar tilaymiz!",
         reply_markup=main_menu(is_admin(message.from_user.id))
     )
 
@@ -152,31 +175,31 @@ async def lessons(message: Message):
     async with get_pool().acquire() as c:
         rows = await c.fetch("SELECT id,title,day_number FROM lessons WHERE is_published=TRUE ORDER BY day_number,id")
     if not rows:
-        await message.answer("Hozircha darslar joylanmagan. Tez orada e'lon qilinadi.")
+        await message.answer("⏳ Hozircha darslar joylanmagan. Tez orada e'lon qilinadi! 🔔")
         return
-    await message.answer("Darsni tanlang:", reply_markup=lesson_kb(rows))
+    await message.answer("📚 Darsni tanlang 👇", reply_markup=lesson_kb(rows))
 
 @dp.callback_query(F.data.startswith("lesson:"))
 async def open_lesson(call: CallbackQuery):
     if not await ensure_member_callback(call): return
     if not await get_user(call.from_user.id):
-        await call.answer("Avval /start orqali ro'yxatdan o'ting.", show_alert=True); return
+        await call.answer("🔐 Avval /start orqali ro'yxatdan o'ting.", show_alert=True); return
     lid = int(call.data.split(":")[1])
     async with get_pool().acquire() as c:
         lesson = await c.fetchrow("SELECT * FROM lessons WHERE id=$1 AND is_published=TRUE", lid)
         count = await c.fetchval("SELECT COUNT(*) FROM lesson_questions WHERE lesson_id=$1", lid)
     if not lesson:
-        await call.answer("Dars topilmadi.", show_alert=True); return
+        await call.answer("❌ Dars topilmadi.", show_alert=True); return
     text = f"📘 {lesson['day_number']}-kun: {lesson['title']}\n\n{lesson['body']}"
     await call.message.answer(text)
     if lesson["media_type"] == "video" and lesson["media_file_id"]:
-        await call.message.answer_video(lesson["media_file_id"])
+        await call.message.answer_video(lesson["media_file_id"], caption="🎬 Dars videosi")
     elif lesson["media_type"] == "document" and lesson["media_file_id"]:
-        await call.message.answer_document(lesson["media_file_id"])
+        await call.message.answer_document(lesson["media_file_id"], caption="📄 Dars materiali")
     elif lesson["media_type"] == "photo" and lesson["media_file_id"]:
-        await call.message.answer_photo(lesson["media_file_id"])
+        await call.message.answer_photo(lesson["media_file_id"], caption="🖼 Dars rasmi")
     if count:
-        await call.message.answer(f"Ushbu dars bo'yicha {count} ta test mavjud.",
+        await call.message.answer(f"🧠 Ushbu dars bo'yicha {count} ta test mavjud. Bilimingizni sinab ko'ring! 💡",
                                   reply_markup=__import__("aiogram").types.InlineKeyboardMarkup(
                                       inline_keyboard=[[__import__("aiogram").types.InlineKeyboardButton(
                                           text="🧪 Dars testini boshlash", callback_data=f"ltstart:{lid}")]]))
@@ -192,8 +215,8 @@ async def test_menu(message: Message):
             WHERE l.is_published=TRUE GROUP BY l.id ORDER BY l.day_number
         """)
     if not rows:
-        await message.answer("Hozircha testlar mavjud emas."); return
-    await message.answer("Test ishlash uchun darsni tanlang:", reply_markup=lesson_kb(rows))
+        await message.answer("⏳ Hozircha testlar mavjud emas."); return
+    await message.answer("🧪 Test ishlash uchun darsni tanlang 👇", reply_markup=lesson_kb(rows))
 
 @dp.callback_query(F.data.startswith("ltstart:"))
 async def lesson_test_start(call: CallbackQuery):
@@ -204,12 +227,15 @@ async def lesson_test_start(call: CallbackQuery):
                                     call.from_user.id, lid)
         qs = await c.fetch("SELECT * FROM lesson_questions WHERE lesson_id=$1 ORDER BY id", lid)
     if not qs:
-        await call.answer("Bu dars uchun test savollari yo'q.", show_alert=True); return
+        await call.answer("❌ Bu dars uchun test savollari yo'q.", show_alert=True); return
     if existing:
         await call.message.answer(
-            f"Bu dars testini avval ishlagansiz: {existing['correct_count']}/{existing['total_count']} "
-            f"({float(existing['percentage']):.1f}%). Ball qayta hisoblanmaydi."
+            f"ℹ️ Bu dars testini avval ishlagansiz: {existing['correct_count']}/{existing['total_count']} "
+            f"({float(existing['percentage']):.1f}%)\n"
+            f"{progress_bar(float(existing['percentage']))}\n"
+            "🔒 Ball qayta hisoblanmaydi."
         ); await call.answer(); return
+    await call.message.answer("🚀 Test boshlandi! Omad! 🍀")
     await run_lesson_question(call.message, call.from_user.id, lid, [dict(q) for q in qs], 0, [])
     await call.answer()
 
@@ -218,7 +244,7 @@ async def run_lesson_question(message, uid, lid, qs, idx, answers):
     lesson_sessions[uid] = {"lid": lid, "qs": qs, "idx": idx, "answers": answers}
     q = qs[idx]
     opts = {"A":q["option_a"],"B":q["option_b"],"C":q["option_c"],"D":q["option_d"]}
-    await message.answer(f"🧪 {idx+1}/{len(qs)}\n\n{q['question']}",
+    await message.answer(f"🧪 Savol {idx+1}/{len(qs)}\n{progress_bar((idx)/len(qs)*100)}\n\n❓ {q['question']}",
                          reply_markup=question_kb("la", q["id"], opts))
 
 lesson_sessions = {}
@@ -229,15 +255,15 @@ async def lesson_answer(call: CallbackQuery):
     if not await ensure_member_callback(call): return
     _, qid, answer = call.data.split(":")
     s = lesson_sessions.get(call.from_user.id)
-    if not s: await call.answer("Test sessiyasi tugagan. Qayta boshlang.", show_alert=True); return
+    if not s: await call.answer("⌛ Test sessiyasi tugagan. Qayta boshlang.", show_alert=True); return
     q = s["qs"][s["idx"]]
-    if int(qid) != q["id"]: await call.answer("Savol mos kelmadi.", show_alert=True); return
+    if int(qid) != q["id"]: await call.answer("⚠️ Savol mos kelmadi.", show_alert=True); return
     s["answers"].append(answer)
     correct = q["correct"]
     explanation = q["explanation"] or "Izoh kiritilmagan."
     await call.message.edit_reply_markup(reply_markup=None)
-    await call.message.answer(("✅ To'g'ri!" if answer == correct else f"❌ Noto'g'ri. To'g'ri javob: {correct}") +
-                              f"\n{explanation}")
+    await call.message.answer(("✅ To'g'ri! Barakalla! 🎯" if answer == correct else f"❌ Noto'g'ri. To'g'ri javob: {correct}") +
+                              f"\n💡 {explanation}")
     s["idx"] += 1
     if s["idx"] < len(s["qs"]):
         await run_lesson_question(call.message, call.from_user.id, s["lid"], s["qs"], s["idx"], s["answers"])
@@ -251,8 +277,11 @@ async def lesson_answer(call: CallbackQuery):
                 VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,lesson_id) DO NOTHING
             """, call.from_user.id, s["lid"], score, total, pct)
         lesson_sessions.pop(call.from_user.id, None)
-        await call.message.answer(f"🏁 Dars testi yakunlandi: {score}/{total} ({pct:.1f}%).\n"
-                                  "Natijangiz darslar bo'limidagi umumiy 20% ballga qo'shildi.")
+        await call.message.answer(f"🏁 Dars testi yakunlandi!\n"
+                                  f"📊 Natija: {score}/{total} ({pct:.1f}%)\n"
+                                  f"{progress_bar(pct)}\n\n"
+                                  f"{result_emoji(pct)}\n"
+                                  "➕ Natijangiz darslar bo'limidagi umumiy 20% ballga qo'shildi.")
     await call.answer()
 
 @dp.message(F.text == "📝 Yakuniy sinov")
@@ -264,13 +293,14 @@ async def final_exam(message: Message):
         qcount = await c.fetchval("SELECT COUNT(*) FROM exam_questions")
     if existing:
         if existing["is_submitted"]:
-            await message.answer(f"Yakuniy sinov topshirilgan: {existing['correct_count']}/{existing['total_count']} "
-                                 f"({float(existing['percentage']):.1f}%). Bir urinish qoidasi amal qiladi.")
+            await message.answer(f"✅ Yakuniy sinov topshirilgan: {existing['correct_count']}/{existing['total_count']} "
+                                 f"({float(existing['percentage']):.1f}%)\n"
+                                 "🔒 Bir urinish qoidasi amal qiladi.")
         else:
-            await message.answer("Sizda boshlangan yakuniy sinov mavjud. /resume_exam buyrug'i bilan davom ettiring.")
+            await message.answer("⏯ Sizda boshlangan yakuniy sinov mavjud. /resume_exam buyrug'i bilan davom ettiring.")
         return
     if qcount < config.final_question_count:
-        await message.answer(f"Yakuniy sinov hali tayyor emas. Bazada kamida {config.final_question_count} ta savol bo'lishi kerak.")
+        await message.answer(f"⏳ Yakuniy sinov hali tayyor emas. Bazada kamida {config.final_question_count} ta savol bo'lishi kerak.")
         return
     async with get_pool().acquire() as c:
         rows = await c.fetch("SELECT * FROM exam_questions ORDER BY random() LIMIT $1", config.final_question_count)
@@ -278,15 +308,18 @@ async def final_exam(message: Message):
         await c.execute("INSERT INTO exam_attempts(user_id,question_ids,total_count) VALUES($1,$2,$3)",
                         uid, ids, len(ids))
     exam_sessions[uid] = {"qs":[dict(r) for r in rows], "idx":0, "answers":{}}
-    await message.answer(f"⚠️ Yakuniy sinov boshlandi.\n{config.final_question_count} ta savol, bir urinish. "
-                         "Javobni tanlaganingizdan keyin keyingi savol chiqadi.")
+    await message.answer(f"⚠️🔥 Yakuniy sinov boshlandi!\n"
+                         f"📋 {config.final_question_count} ta savol, bir urinish.\n"
+                         "👉 Javobni tanlaganingizdan keyin keyingi savol chiqadi.\n"
+                         "🍀 Omad tilaymiz!")
     await run_exam_question(message, uid)
 
 async def run_exam_question(message, uid):
     s = exam_sessions[uid]
     q = s["qs"][s["idx"]]
     opts = {"A":q["option_a"],"B":q["option_b"],"C":q["option_c"],"D":q["option_d"]}
-    await message.answer(f"📝 Yakuniy sinov {s['idx']+1}/{len(s['qs'])}\n\n{q['question']}",
+    await message.answer(f"📝 Yakuniy sinov {s['idx']+1}/{len(s['qs'])}\n"
+                         f"{progress_bar(s['idx']/len(s['qs'])*100)}\n\n❓ {q['question']}",
                          reply_markup=question_kb("ea", q["id"], opts))
 
 @dp.message(Command("resume_exam"))
@@ -295,7 +328,7 @@ async def resume_exam(message: Message):
     if not await ensure_member_message(message):
         return
     if not await get_user(uid):
-        await message.answer("Avval /start orqali ro'yxatdan o'ting.")
+        await message.answer("🔐 Avval /start orqali ro'yxatdan o'ting.")
         return
     if uid not in exam_sessions:
         async with get_pool().acquire() as c:
@@ -303,7 +336,7 @@ async def resume_exam(message: Message):
                 "SELECT question_ids,answers,is_submitted FROM exam_attempts WHERE user_id=$1", uid
             )
             if not attempt or attempt["is_submitted"]:
-                await message.answer("Davom ettiriladigan yakuniy sinov topilmadi.")
+                await message.answer("🤷 Davom ettiriladigan yakuniy sinov topilmadi.")
                 return
             rows = await c.fetch(
                 "SELECT * FROM exam_questions WHERE id=ANY($1::bigint[])", attempt["question_ids"]
@@ -317,7 +350,7 @@ async def resume_exam(message: Message):
         while next_idx < len(ordered) and str(ordered[next_idx]["id"]) in saved:
             next_idx += 1
         if len(ordered) != config.final_question_count:
-            await message.answer("Sinov savollari bazada to'liq topilmadi. Admin bilan bog'laning.")
+            await message.answer("⚠️ Sinov savollari bazada to'liq topilmadi. Admin bilan bog'laning.")
             return
         if next_idx >= len(ordered):
             # All answers were persisted before a shutdown; finalize now.
@@ -325,7 +358,7 @@ async def resume_exam(message: Message):
             await finish_exam(message, uid)
             return
         exam_sessions[uid] = {"qs": ordered, "idx": next_idx, "answers": saved}
-    await message.answer("Yakuniy sinov davom ettirilmoqda.")
+    await message.answer("▶️ Yakuniy sinov davom ettirilmoqda. Omad! 🍀")
     await run_exam_question(message, uid)
 
 @dp.callback_query(F.data.startswith("ea:"))
@@ -333,9 +366,9 @@ async def exam_answer(call: CallbackQuery):
     if not await ensure_member_callback(call): return
     _, qid, answer = call.data.split(":")
     s = exam_sessions.get(call.from_user.id)
-    if not s: await call.answer("Sinov sessiyasi topilmadi.", show_alert=True); return
+    if not s: await call.answer("⌛ Sinov sessiyasi topilmadi.", show_alert=True); return
     q = s["qs"][s["idx"]]
-    if int(qid) != q["id"]: await call.answer("Savol mos kelmadi.", show_alert=True); return
+    if int(qid) != q["id"]: await call.answer("⚠️ Savol mos kelmadi.", show_alert=True); return
     s["answers"][str(q["id"])] = answer
     async with get_pool().acquire() as c:
         await c.execute("UPDATE exam_attempts SET answers=$2::jsonb WHERE user_id=$1 AND is_submitted=FALSE",
@@ -358,8 +391,11 @@ async def finish_exam(message, uid):
             UPDATE exam_attempts SET answers=$2::jsonb,correct_count=$3,percentage=$4,
             is_submitted=TRUE,submitted_at=NOW() WHERE user_id=$1
         """, uid, json.dumps(s["answers"]), correct, pct)
-    await message.answer(f"🏁 Yakuniy sinov yakunlandi: {correct}/{total} ({pct:.1f}%).\n"
-                         "Yakuniy umumiy ball reytingga qo'shiladi.")
+    await message.answer(f"🏁🎊 Yakuniy sinov yakunlandi!\n"
+                         f"📊 Natija: {correct}/{total} ({pct:.1f}%)\n"
+                         f"{progress_bar(pct)}\n\n"
+                         f"{result_emoji(pct)}\n"
+                         "➕ Yakuniy umumiy ball reytingga qo'shiladi.")
     await send_result_and_certificate(uid, message)
 
 async def calculate_scores(conn, uid):
@@ -412,12 +448,16 @@ async def send_result_and_certificate(uid, message=None):
         # update score if recalculated
         await c.execute("UPDATE certificates SET total_score=$2 WHERE user_id=$1", uid, total_score)
     pdf = make_certificate(user["full_name"], code, total_score * 10, int(rank or 1))
-    target = message or await bot.send_message(uid, "Natijangiz tayyor.")
+    target = message or await bot.send_message(uid, "📬 Natijangiz tayyor.")
+    rank_icon = MEDALS.get(int(rank or 1), "🏅")
     await target.answer_document(BufferedInputFile(pdf.getvalue(), filename=f"{code}.pdf"),
-        caption=f"🎓 Sertifikatingiz!\nUmumiy natija: {total_score*10:.2f}/1000\n"
-                f"Darslar: {lesson_score*10:.2f}/200 | Yakuniy sinov: {exam_score*10:.2f}/800\n"
-                f"Reyting: {rank}-o'rin\nKod: {code}\n"
-                "Bu A+ PROJECT 2027 ichki loyiha sertifikati; rasmiy Milliy sertifikat emas.")
+        caption=f"🎓✨ Sertifikatingiz tayyor!\n\n"
+                f"🎯 Umumiy natija: {total_score*10:.2f}/1000\n"
+                f"📚 Darslar: {lesson_score*10:.2f}/200\n"
+                f"📝 Yakuniy sinov: {exam_score*10:.2f}/800\n"
+                f"{rank_icon} Reyting: {rank}-o'rin\n"
+                f"🔑 Kod: {code}\n\n"
+                "ℹ️ Bu A+ PROJECT 2027 ichki loyiha sertifikati; rasmiy Milliy sertifikat emas.")
 
 @dp.message(F.text == "📊 Mening natijam")
 async def my_result(message: Message):
@@ -426,14 +466,17 @@ async def my_result(message: Message):
         total, lesson, exam = await calculate_scores(c, message.from_user.id)
         lesson_done = await c.fetchval("SELECT COUNT(*) FROM lesson_attempts WHERE user_id=$1", message.from_user.id)
         exam = await c.fetchrow("SELECT correct_count,total_count,percentage,is_submitted FROM exam_attempts WHERE user_id=$1", message.from_user.id)
-    exam_txt = "Hali topshirilmagan"
+    exam_txt = "⏳ Hali topshirilmagan"
     if exam and exam["is_submitted"]:
         exam_txt = f"{exam['correct_count']}/{exam['total_count']} ({float(exam['percentage']):.1f}%)"
     await message.answer(
-        f"📊 Sizning natijalaringiz\nDars testlari: {lesson_done} ta yakunlangan\n"
-        f"Darslar hissasi: {lesson*10:.2f}/200\nYakuniy sinov: {exam_txt}\n"
-        f"Yakuniy sinov hissasi: {exam*10 if False else (float(exam['percentage'])*config.exam_weight/10 if exam and exam['is_submitted'] else 0):.2f}/800\n"
-        f"Umumiy ball: {total*10:.2f}/1000"
+        f"📊 Sizning natijalaringiz\n\n"
+        f"🧪 Dars testlari: {lesson_done} ta yakunlangan\n"
+        f"📚 Darslar hissasi: {lesson*10:.2f}/200\n"
+        f"📝 Yakuniy sinov: {exam_txt}\n"
+        f"🎯 Yakuniy sinov hissasi: {exam*10 if False else (float(exam['percentage'])*config.exam_weight/10 if exam and exam['is_submitted'] else 0):.2f}/800\n"
+        f"🏆 Umumiy ball: {total*10:.2f}/1000\n"
+        f"{progress_bar(total*10/10)}"
     )
 
 @dp.message(F.text == "🏆 Reyting")
@@ -458,10 +501,12 @@ async def leaderboard(message: Message):
           FROM users u ORDER BY score DESC,u.joined_at LIMIT 20
         """, config.lesson_weight, config.exam_weight)
     if not rows:
-        await message.answer("Reyting hozircha bo'sh."); return
-    lines = ["🏆 A+ PROJECT 2027 TOP-20"]
+        await message.answer("🤷 Reyting hozircha bo'sh."); return
+    lines = ["🏆🔥 A+ PROJECT 2027 TOP-20 🔥🏆\n"]
     for i, r in enumerate(rows, 1):
-        lines.append(f"{i}. {r['full_name']} — {float(r['score']):.1f}/1000")
+        icon = MEDALS.get(i, f"{i}.")
+        lines.append(f"{icon} {r['full_name']} — ⭐ {float(r['score']):.1f}/1000")
+    lines.append("\n💪 Siz ham TOP-20 ga kirishingiz mumkin!")
     await message.answer("\n".join(lines))
 
 @dp.message(F.text == "🎓 Sertifikat")
@@ -470,95 +515,97 @@ async def certificate(message: Message):
     async with get_pool().acquire() as c:
         exam = await c.fetchrow("SELECT is_submitted FROM exam_attempts WHERE user_id=$1", message.from_user.id)
     if not exam or not exam["is_submitted"]:
-        await message.answer("Sertifikat yakuniy sinov topshirilgandan keyin shakllantiriladi."); return
+        await message.answer("🔒 Sertifikat yakuniy sinov topshirilgandan keyin shakllantiriladi. 📝"); return
     await send_result_and_certificate(message.from_user.id, message)
 
 @dp.message(F.text == "👤 Profil")
 async def profile(message: Message):
     user = await get_user(message.from_user.id)
-    if not user: await message.answer("Avval /start orqali ro'yxatdan o'ting."); return
-    await message.answer(f"👤 {user['full_name']}\nTelefon: {user['phone'] or '-'}\n"
-                         f"Maktab: {user['school'] or '-'}\nSinf: {user['grade'] or '-'}\n"
-                         f"Hudud: {user['district'] or '-'}")
+    if not user: await message.answer("🔐 Avval /start orqali ro'yxatdan o'ting."); return
+    await message.answer(f"👤 {user['full_name']}\n\n📞 Telefon: {user['phone'] or '-'}\n"
+                         f"🏫 Maktab: {user['school'] or '-'}\n🎒 Sinf: {user['grade'] or '-'}\n"
+                         f"📍 Hudud: {user['district'] or '-'}")
 
 @dp.message(F.text == "ℹ️ Loyiha haqida")
 async def about(message: Message):
     await message.answer(
-        f"🎯 {config.project_name}\nDavomiyligi: {config.project_days} kun\n"
-        f"Ball taqsimoti: {config.lesson_weight}% darslar + {config.exam_weight}% yakuniy sinov.\n"
-        f"Yakuniy sinov: {config.final_question_count} savol, bir urinish.\n"
-        "Darslar bo'yicha test natijalari va yakuniy sinov natijasi 1000 ballik ichki reytingga o'tkaziladi.\n"
-        "Sertifikat loyiha ichki sertifikati hisoblanadi."
+        f"🎯 {config.project_name}\n\n"
+        f"📅 Davomiyligi: {config.project_days} kun\n"
+        f"⚖️ Ball taqsimoti: 📚 {config.lesson_weight}% darslar + 📝 {config.exam_weight}% yakuniy sinov\n"
+        f"📝 Yakuniy sinov: {config.final_question_count} savol, bir urinish\n"
+        "🏆 Natijalar 1000 ballik ichki reytingga o'tkaziladi.\n"
+        "🎓 Sertifikat loyiha ichki sertifikati hisoblanadi.\n\n"
+        "🚀 Maqsad — A+ olish!"
     )
 
 @dp.message(F.text == "⚙️ Admin panel")
 async def admin_panel(message: Message):
     if not is_admin(message.from_user.id):
-        await message.answer("Ruxsat yo'q."); return
+        await message.answer("⛔ Ruxsat yo'q."); return
     await message.answer("⚙️ Admin panel", reply_markup=admin_kb())
 
 @dp.callback_query(F.data.startswith("admin:"))
 async def admin_callbacks(call: CallbackQuery, state: FSMContext):
     if not is_admin(call.from_user.id):
-        await call.answer("Ruxsat yo'q.", show_alert=True); return
+        await call.answer("⛔ Ruxsat yo'q.", show_alert=True); return
     action = call.data.split(":")[1]
     if action == "add_lesson":
         await state.set_state(AddLesson.title)
-        await call.message.answer("Dars sarlavhasini yuboring:")
+        await call.message.answer("📝 Dars sarlavhasini yuboring:")
     elif action == "lesson_csv":
         await state.set_state(UploadQuestions.lesson_id)
-        await call.message.answer("Test savollari qo'shiladigan dars ID raqamini yuboring:")
+        await call.message.answer("🔢 Test savollari qo'shiladigan dars ID raqamini yuboring:")
     elif action == "exam_csv":
         await state.set_state(UploadExam.csv_file)
         await call.message.answer(
-            f"Yakuniy sinov savollarini CSV fayl sifatida yuboring. Kamida {config.final_question_count} savol bo'lishi kerak.\n"
-            "Ustunlar: question, A, B, C, D, correct, explanation. CSV UTF-8 formatida, sarlavha qatori bilan.")
+            f"📥 Yakuniy sinov savollarini CSV fayl sifatida yuboring. Kamida {config.final_question_count} savol bo'lishi kerak.\n"
+            "📑 Ustunlar: question, A, B, C, D, correct, explanation. CSV UTF-8 formatida, sarlavha qatori bilan.")
     elif action == "lessons":
         async with get_pool().acquire() as c:
             rows = await c.fetch("SELECT id,day_number,title,is_published FROM lessons ORDER BY day_number")
-        if not rows: await call.message.answer("Darslar yo'q.")
+        if not rows: await call.message.answer("📭 Darslar yo'q.")
         else:
-            await call.message.answer("\n".join([f"ID {r['id']} | {r['day_number']}-kun | "
+            await call.message.answer("\n".join([f"🆔 {r['id']} | 📅 {r['day_number']}-kun | "
                 f"{'🟢' if r['is_published'] else '⚪'} {r['title']}" for r in rows]) +
-                "\nDarsni e'lon qilish: /publish ID\nYashirish: /hide ID\nO'chirish: /delete_lesson ID")
+                "\n\n📢 Darsni e'lon qilish: /publish ID\n🙈 Yashirish: /hide ID\n🗑 O'chirish: /delete_lesson ID")
     elif action == "users":
         async with get_pool().acquire() as c:
             rows = await c.fetch("SELECT full_name,phone,grade,district FROM users ORDER BY joined_at DESC LIMIT 50")
         await call.message.answer("👥 Oxirgi 50 o'quvchi:\n" + ("\n".join(
-            f"{r['full_name']} | {r['grade']} | {r['district']} | {r['phone']}" for r in rows) or "Hozircha yo'q"))
+            f"👤 {r['full_name']} | 🎒 {r['grade']} | 📍 {r['district']} | 📞 {r['phone']}" for r in rows) or "Hozircha yo'q"))
     elif action == "stats":
         async with get_pool().acquire() as c:
             users = await c.fetchval("SELECT COUNT(*) FROM users")
             lessons_n = await c.fetchval("SELECT COUNT(*) FROM lessons")
             attempts = await c.fetchval("SELECT COUNT(*) FROM exam_attempts WHERE is_submitted=TRUE")
             qn = await c.fetchval("SELECT COUNT(*) FROM exam_questions")
-        await call.message.answer(f"📈 Statistika\nO'quvchilar: {users}\nDarslar: {lessons_n}\n"
-                                  f"Yakuniy sinov topshirganlar: {attempts}\nYakuniy savollar banki: {qn}")
+        await call.message.answer(f"📈 Statistika\n\n👥 O'quvchilar: {users}\n📚 Darslar: {lessons_n}\n"
+                                  f"✅ Yakuniy sinov topshirganlar: {attempts}\n🗂 Yakuniy savollar banki: {qn}")
     elif action == "broadcast":
-        await call.message.answer("E'lon matnini /broadcast MATN ko'rinishida yuboring.")
+        await call.message.answer("📣 E'lon matnini /broadcast MATN ko'rinishida yuboring.")
     await call.answer()
 
 @dp.message(AddLesson.title)
 async def add_lesson_title(message: Message, state: FSMContext):
     await state.update_data(title=message.text.strip())
     await state.set_state(AddLesson.day)
-    await message.answer("Loyiha kunini kiriting (1–15):")
+    await message.answer("📅 Loyiha kunini kiriting (1–15):")
 
 @dp.message(AddLesson.day)
 async def add_lesson_day(message: Message, state: FSMContext):
     try: day = int(message.text)
-    except: await message.answer("Kun raqamini son bilan kiriting."); return
+    except: await message.answer("🔢 Kun raqamini son bilan kiriting."); return
     if not 1 <= day <= config.project_days:
-        await message.answer(f"Kun 1 dan {config.project_days} gacha bo'lishi kerak."); return
+        await message.answer(f"⚠️ Kun 1 dan {config.project_days} gacha bo'lishi kerak."); return
     await state.update_data(day=day)
     await state.set_state(AddLesson.body)
-    await message.answer("Dars matni va muhim savollar izohini yuboring:")
+    await message.answer("✍️ Dars matni va muhim savollar izohini yuboring:")
 
 @dp.message(AddLesson.body)
 async def add_lesson_body(message: Message, state: FSMContext):
     await state.update_data(body=message.text or message.caption or "")
     await state.set_state(AddLesson.media)
-    await message.answer("Dars videosi yoki PDF hujjatini yuboring. Media bo'lmasa /skip deb yozing.")
+    await message.answer("🎬 Dars videosi yoki PDF hujjatini yuboring. Media bo'lmasa /skip deb yozing.")
 
 @dp.message(AddLesson.media)
 async def add_lesson_media(message: Message, state: FSMContext):
@@ -572,7 +619,7 @@ async def add_lesson_media(message: Message, state: FSMContext):
     elif message.photo:
         media_type, file_id = "photo", message.photo[-1].file_id
     else:
-        await message.answer("Video, PDF/fayl, rasm yuboring yoki /skip yozing."); return
+        await message.answer("⚠️ Video, PDF/fayl, rasm yuboring yoki /skip yozing."); return
     data = await state.get_data()
     async with get_pool().acquire() as c:
         lid = await c.fetchval("""
@@ -580,19 +627,19 @@ async def add_lesson_media(message: Message, state: FSMContext):
           VALUES($1,$2,$3,$4,$5) RETURNING id
         """, data["title"], data["body"], data["day"], media_type, file_id)
     await state.clear()
-    await message.answer(f"✅ Dars yaratildi. ID: {lid}\nE'lon qilish: /publish {lid}\n"
-                         f"Test yuklash: Admin panel → dars testlarini CSV yuklash.")
+    await message.answer(f"✅ Dars yaratildi. 🆔 ID: {lid}\n📢 E'lon qilish: /publish {lid}\n"
+                         f"🧪 Test yuklash: Admin panel → dars testlarini CSV yuklash.")
 
 @dp.message(UploadQuestions.lesson_id)
 async def lesson_csv_id(message: Message, state: FSMContext):
     try: lid = int(message.text)
-    except: await message.answer("Dars ID raqamini son bilan yuboring."); return
+    except: await message.answer("🔢 Dars ID raqamini son bilan yuboring."); return
     async with get_pool().acquire() as c:
         exists = await c.fetchval("SELECT 1 FROM lessons WHERE id=$1", lid)
-    if not exists: await message.answer("Bunday dars topilmadi."); return
+    if not exists: await message.answer("❌ Bunday dars topilmadi."); return
     await state.update_data(lesson_id=lid)
     await state.set_state(UploadQuestions.csv_file)
-    await message.answer("CSV faylni yuboring. Ustunlar: question,A,B,C,D,correct,explanation")
+    await message.answer("📥 CSV faylni yuboring. Ustunlar: question,A,B,C,D,correct,explanation")
 
 def parse_csv_bytes(data: bytes):
     text = data.decode("utf-8-sig")
@@ -616,7 +663,7 @@ async def lesson_csv_upload(message: Message, state: FSMContext):
     buf = io.BytesIO()
     await bot.download_file(file.file_path, destination=buf)
     try: questions = parse_csv_bytes(buf.getvalue())
-    except Exception as e: await message.answer(f"CSV xatosi: {e}"); return
+    except Exception as e: await message.answer(f"❌ CSV xatosi: {e}"); return
     data = await state.get_data(); lid = data["lesson_id"]
     async with get_pool().acquire() as c:
         async with c.transaction():
@@ -627,7 +674,7 @@ async def lesson_csv_upload(message: Message, state: FSMContext):
                   VALUES($1,$2,$3,$4,$5,$6,$7,$8)
                 """, lid, *q)
     await state.clear()
-    await message.answer(f"✅ {len(questions)} ta savol {lid}-darsga yuklandi.")
+    await message.answer(f"✅ {len(questions)} ta savol {lid}-darsga yuklandi. 🎉")
 
 @dp.message(UploadExam.csv_file, F.document)
 async def exam_csv_upload(message: Message, state: FSMContext):
@@ -635,9 +682,9 @@ async def exam_csv_upload(message: Message, state: FSMContext):
     buf = io.BytesIO()
     await bot.download_file(file.file_path, destination=buf)
     try: questions = parse_csv_bytes(buf.getvalue())
-    except Exception as e: await message.answer(f"CSV xatosi: {e}"); return
+    except Exception as e: await message.answer(f"❌ CSV xatosi: {e}"); return
     if len(questions) < config.final_question_count:
-        await message.answer(f"Kamida {config.final_question_count} ta yaroqli savol kerak. Hozir: {len(questions)}"); return
+        await message.answer(f"⚠️ Kamida {config.final_question_count} ta yaroqli savol kerak. Hozir: {len(questions)}"); return
     async with get_pool().acquire() as c:
         async with c.transaction():
             await c.execute("DELETE FROM exam_questions")
@@ -647,47 +694,47 @@ async def exam_csv_upload(message: Message, state: FSMContext):
                   VALUES($1,$2,$3,$4,$5,$6,$7)
                 """, *q)
     await state.clear()
-    await message.answer(f"✅ Yakuniy sinov bankiga {len(questions)} ta savol yuklandi. Har bir o'quvchiga tasodifiy 40 tasi beriladi.")
+    await message.answer(f"✅ Yakuniy sinov bankiga {len(questions)} ta savol yuklandi. 🎲 Har bir o'quvchiga tasodifiy 40 tasi beriladi.")
 
 @dp.message(Command("publish"))
 async def publish_lesson(message: Message):
     if not is_admin(message.from_user.id): return
     try: lid = int(message.text.split()[1])
-    except: await message.answer("Foydalanish: /publish ID"); return
+    except: await message.answer("ℹ️ Foydalanish: /publish ID"); return
     async with get_pool().acquire() as c:
         result = await c.execute("UPDATE lessons SET is_published=TRUE WHERE id=$1", lid)
-    await message.answer("Dars e'lon qilindi." if result.endswith("1") else "Dars ID topilmadi.")
+    await message.answer("📢✅ Dars e'lon qilindi." if result.endswith("1") else "❌ Dars ID topilmadi.")
 
 @dp.message(Command("hide"))
 async def hide_lesson(message: Message):
     if not is_admin(message.from_user.id): return
     try: lid = int(message.text.split()[1])
-    except: await message.answer("Foydalanish: /hide ID"); return
+    except: await message.answer("ℹ️ Foydalanish: /hide ID"); return
     async with get_pool().acquire() as c:
         await c.execute("UPDATE lessons SET is_published=FALSE WHERE id=$1", lid)
-    await message.answer("Dars yashirildi.")
+    await message.answer("🙈 Dars yashirildi.")
 
 @dp.message(Command("delete_lesson"))
 async def delete_lesson(message: Message):
     if not is_admin(message.from_user.id): return
     try: lid = int(message.text.split()[1])
-    except: await message.answer("Foydalanish: /delete_lesson ID"); return
+    except: await message.answer("ℹ️ Foydalanish: /delete_lesson ID"); return
     async with get_pool().acquire() as c:
         await c.execute("DELETE FROM lessons WHERE id=$1", lid)
-    await message.answer("Dars o'chirildi.")
+    await message.answer("🗑 Dars o'chirildi.")
 
 @dp.message(Command("broadcast"))
 async def broadcast(message: Message):
     if not is_admin(message.from_user.id): return
     text = message.text.partition(" ")[2].strip()
-    if not text: await message.answer("Foydalanish: /broadcast E'lon matni"); return
+    if not text: await message.answer("ℹ️ Foydalanish: /broadcast E'lon matni"); return
     async with get_pool().acquire() as c:
         ids = await c.fetch("SELECT id FROM users WHERE is_active=TRUE")
     sent = 0
     for row in ids:
         try: await bot.send_message(row["id"], text); sent += 1
         except Exception: pass
-    await message.answer(f"E'lon yuborildi: {sent}/{len(ids)}")
+    await message.answer(f"📣 E'lon yuborildi: {sent}/{len(ids)} ✅")
 
 @dp.message(Command("export_users"))
 async def export_users(message: Message):
@@ -698,13 +745,14 @@ async def export_users(message: Message):
     w = csv.writer(out)
     w.writerow(["telegram_id","full_name","phone","school","grade","district","joined_at"])
     for r in rows: w.writerow([r["id"], r["full_name"], r["phone"], r["school"], r["grade"], r["district"], r["joined_at"]])
-    await message.answer_document(BufferedInputFile(out.getvalue().encode("utf-8-sig"), "a_plus_students.csv"))
+    await message.answer_document(BufferedInputFile(out.getvalue().encode("utf-8-sig"), "a_plus_students.csv"),
+                                  caption="📤 O'quvchilar ro'yxati")
 
 @dp.message(Command("admin"))
 async def admin_command(message: Message):
     if not is_admin(message.from_user.id):
-        await message.answer("Ruxsat yo'q."); return
-    await message.answer("Admin panel:", reply_markup=admin_kb())
+        await message.answer("⛔ Ruxsat yo'q."); return
+    await message.answer("⚙️ Admin panel:", reply_markup=admin_kb())
 
 async def main():
     validate_config()
