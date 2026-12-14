@@ -3,8 +3,10 @@ from datetime import datetime
 from decimal import Decimal
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
-from aiogram.types import Message, CallbackQuery, BufferedInputFile
+from aiogram.types import (Message, CallbackQuery, BufferedInputFile,
+                           InlineKeyboardMarkup, InlineKeyboardButton)
 from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from app.config import config, validate_config
 from app.db import init_db, close_db, get_pool
@@ -16,6 +18,47 @@ bot = Bot(config.bot_token)
 dp = Dispatcher(storage=MemoryStorage())
 
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+# ---------------------------------------------------------------------------
+# 👨‍🏫 USTOZ BO'LIMI
+# ---------------------------------------------------------------------------
+# Bo'limlar: kalit -> (ikonka, nomi)
+TEACHER_SECTIONS = {
+    "about":    ("👨‍🏫", "Ustoz haqida"),
+    "results":  ("🏅", "Ustoz natijalari"),
+    "students": ("🎓", "O'quvchilar natijalari"),
+    "attest":   ("📜", "Attestatsiya natijalari"),
+}
+TEACHER_BUTTON = "👨‍🏫 Ustoz haqida"   # main_menu() ga shu matnli tugma qo'shing
+
+
+class TeacherEdit(StatesGroup):
+    body = State()
+    media = State()
+
+
+def teacher_kb() -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text=f"{icon} {title}", callback_data=f"t:{key}")]
+            for key, (icon, title) in TEACHER_SECTIONS.items()]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def teacher_admin_kb() -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text=f"✏️ {icon} {title}", callback_data=f"te:{key}")]
+            for key, (icon, title) in TEACHER_SECTIONS.items()]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def init_teacher_table():
+    async with get_pool().acquire() as c:
+        await c.execute("""
+            CREATE TABLE IF NOT EXISTS teacher_sections(
+                section TEXT PRIMARY KEY,
+                body TEXT NOT NULL DEFAULT '',
+                media TEXT NOT NULL DEFAULT '[]',
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
 
 
 def progress_bar(pct: float, length: int = 10) -> str:
@@ -300,7 +343,7 @@ async def final_exam(message: Message):
             await message.answer("⏯ Sizda boshlangan yakuniy sinov mavjud. /resume_exam buyrug'i bilan davom ettiring.")
         return
     if qcount < config.final_question_count:
-        await message.answer(f"⏳ Yakuniy sinov hali tayyor emas. Bazada kamida {config.final_question_count} ta savol bo'lishi kerak.")
+        await message.answer(f"⏳ Yakuniy sinov haqiqiy Milliy sertifikat darajasida 28-dekabr kuni Ishtixon sh. Kelajak markazida bo'lib o'tadi. Yakuniy sinovga qatnashib 450 000 so'mlik pul mukofoti va 1 050 000 so'mlik grant yutish imkoniga ega bo'lasiz")
         return
     async with get_pool().acquire() as c:
         rows = await c.fetch("SELECT * FROM exam_questions ORDER BY random() LIMIT $1", config.final_question_count)
@@ -515,7 +558,7 @@ async def certificate(message: Message):
     async with get_pool().acquire() as c:
         exam = await c.fetchrow("SELECT is_submitted FROM exam_attempts WHERE user_id=$1", message.from_user.id)
     if not exam or not exam["is_submitted"]:
-        await message.answer("🔒 Sertifikat yakuniy sinov topshirilgandan keyin shakllantiriladi. 📝"); return
+        await message.answer("🔒 Sertifikat yakuniy sinovga qatnashgan ishtirokchilarga beriladi. 📝"); return
     await send_result_and_certificate(message.from_user.id, message)
 
 @dp.message(F.text == "👤 Profil")
@@ -537,6 +580,111 @@ async def about(message: Message):
         "🎓 Sertifikat loyiha ichki sertifikati hisoblanadi.\n\n"
         "🚀 Maqsad — A+ olish!"
     )
+
+# ---------------------------------------------------------------------------
+# 👨‍🏫 USTOZ BO'LIMI — o'quvchilar uchun
+# ---------------------------------------------------------------------------
+@dp.message(F.text == TEACHER_BUTTON)
+@dp.message(Command("ustoz"))
+async def teacher_menu(message: Message):
+    if not await ensure_member_message(message) or not await require_user(message): return
+    await message.answer(
+        "👨‍🏫 <b>USTOZ BO'LIMI</b>\n\n"
+        "Quyidagi bo'limlardan birini tanlang 👇",
+        reply_markup=teacher_kb()
+    )
+
+@dp.callback_query(F.data.startswith("t:"))
+async def teacher_section(call: CallbackQuery):
+    if not await ensure_member_callback(call): return
+    key = call.data.split(":", 1)[1]
+    if key not in TEACHER_SECTIONS:
+        await call.answer("❌ Bo'lim topilmadi.", show_alert=True); return
+    icon, title = TEACHER_SECTIONS[key]
+    async with get_pool().acquire() as c:
+        row = await c.fetchrow("SELECT body, media FROM teacher_sections WHERE section=$1", key)
+    media = json.loads(row["media"]) if row and row["media"] else []
+    if not row or (not row["body"].strip() and not media):
+        await call.message.answer(f"{icon} {title}\n\n⏳ Bu bo'lim tez orada to'ldiriladi. 🔔",
+                                  reply_markup=teacher_kb())
+        await call.answer(); return
+    await call.message.answer(f"{icon} {title}\n\n{row['body']}".strip())
+    for mtype, fid in media:
+        try:
+            if mtype == "video":
+                await call.message.answer_video(fid)
+            elif mtype == "document":
+                await call.message.answer_document(fid)
+            elif mtype == "photo":
+                await call.message.answer_photo(fid)
+        except Exception:
+            pass
+    await call.message.answer("👇 Boshqa bo'limlar:", reply_markup=teacher_kb())
+    await call.answer()
+
+# ---------------------------------------------------------------------------
+# ⚙️ USTOZ BO'LIMI — admin uchun (matn va media kiritish)
+# ---------------------------------------------------------------------------
+@dp.message(Command("teacher_admin"))
+async def teacher_admin(message: Message):
+    if not is_admin(message.from_user.id):
+        await message.answer("⛔ Ruxsat yo'q."); return
+    await message.answer("✏️ Qaysi bo'limni tahrirlaysiz?", reply_markup=teacher_admin_kb())
+
+@dp.callback_query(F.data.startswith("te:"))
+async def teacher_edit_start(call: CallbackQuery, state: FSMContext):
+    if not is_admin(call.from_user.id):
+        await call.answer("⛔ Ruxsat yo'q.", show_alert=True); return
+    key = call.data.split(":", 1)[1]
+    if key not in TEACHER_SECTIONS:
+        await call.answer("❌ Bo'lim topilmadi.", show_alert=True); return
+    icon, title = TEACHER_SECTIONS[key]
+    await state.set_state(TeacherEdit.body)
+    await state.update_data(section=key, media=[])
+    await call.message.answer(f"✏️ {icon} {title}\n\n📝 Bo'lim matnini yuboring (eski matn almashtiriladi):")
+    await call.answer()
+
+@dp.message(TeacherEdit.body)
+async def teacher_edit_body(message: Message, state: FSMContext):
+    body = message.text or message.caption or ""
+    await state.update_data(body=body)
+    await state.set_state(TeacherEdit.media)
+    await message.answer("🖼 Rasm, video yoki fayl yuboring (bir nechta bo'lishi mumkin).\n"
+                         "✅ Tugatgach /done, media bo'lmasa /skip deb yozing.")
+
+async def save_teacher_section(message: Message, state: FSMContext):
+    data = await state.get_data()
+    async with get_pool().acquire() as c:
+        await c.execute("""
+            INSERT INTO teacher_sections(section, body, media, updated_at)
+            VALUES($1,$2,$3,NOW())
+            ON CONFLICT(section) DO UPDATE SET body=EXCLUDED.body,
+            media=EXCLUDED.media, updated_at=NOW()
+        """, data["section"], data.get("body", ""), json.dumps(data.get("media", [])))
+    icon, title = TEACHER_SECTIONS[data["section"]]
+    await state.clear()
+    await message.answer(f"✅ {icon} {title} saqlandi! "
+                         f"({len(data.get('media', []))} ta media)\n"
+                         "Natijani ko'rish: 👨‍🏫 Ustoz haqida")
+
+@dp.message(TeacherEdit.media)
+async def teacher_edit_media(message: Message, state: FSMContext):
+    if message.text in ("/skip", "/done"):
+        await save_teacher_section(message, state); return
+    item = None
+    if message.video:
+        item = ["video", message.video.file_id]
+    elif message.document:
+        item = ["document", message.document.file_id]
+    elif message.photo:
+        item = ["photo", message.photo[-1].file_id]
+    else:
+        await message.answer("⚠️ Rasm, video yoki fayl yuboring. Tugatish uchun /done yozing."); return
+    data = await state.get_data()
+    media = data.get("media", [])
+    media.append(item)
+    await state.update_data(media=media)
+    await message.answer(f"📎 Qabul qilindi ({len(media)} ta). Yana yuboring yoki /done yozing.")
 
 @dp.message(F.text == "⚙️ Admin panel")
 async def admin_panel(message: Message):
@@ -560,6 +708,8 @@ async def admin_callbacks(call: CallbackQuery, state: FSMContext):
         await call.message.answer(
             f"📥 Yakuniy sinov savollarini CSV fayl sifatida yuboring. Kamida {config.final_question_count} savol bo'lishi kerak.\n"
             "📑 Ustunlar: question, A, B, C, D, correct, explanation. CSV UTF-8 formatida, sarlavha qatori bilan.")
+    elif action == "teacher":
+        await call.message.answer("✏️ Qaysi bo'limni tahrirlaysiz?", reply_markup=teacher_admin_kb())
     elif action == "lessons":
         async with get_pool().acquire() as c:
             rows = await c.fetch("SELECT id,day_number,title,is_published FROM lessons ORDER BY day_number")
@@ -757,6 +907,7 @@ async def admin_command(message: Message):
 async def main():
     validate_config()
     await init_db()
+    await init_teacher_table()
     try:
         await dp.start_polling(bot)
     finally:
