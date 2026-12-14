@@ -343,8 +343,13 @@ async def final_exam(message: Message):
             await message.answer("⏯ Sizda boshlangan yakuniy sinov mavjud. /resume_exam buyrug'i bilan davom ettiring.")
         return
     if qcount < config.final_question_count:
-        await message.answer(f"⏳ Yakuniy sinovga qatnashib pul mukofotiga ega bo'ling va o'z darajangizni aniqlang.\n Sinov 28-dekabr kuni Ishtixon sh. Kelajak markazi binosida bo'lib o'tadi.\n <b>Mukofot jamg'armasi grant va pul 2 550 00</b>")
-        return
+        await message.answer(
+    "⏳ Yakuniy sinovga qatnashib pul mukofotiga ega bo'ling va o'z darajangizni aniqlang.\n"
+    "Sinov 28-dekabr kuni Ishtixon sh. Kelajak markazi binosida bo'lib o'tadi.\n"
+    "<b>Mukofot jamg'armasi grant va pul 2 550 000</b>",
+    parse_mode="HTML",
+)
+return
     async with get_pool().acquire() as c:
         rows = await c.fetch("SELECT * FROM exam_questions ORDER BY random() LIMIT $1", config.final_question_count)
         ids = [r["id"] for r in rows]
