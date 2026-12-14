@@ -128,7 +128,7 @@ async def start(message: Message, state: FSMContext):
     if user:
         await message.answer(
             f"👋 Xush kelibsiz, {user['full_name']}! 🌟\n"
-            "🚀 15 kunlik A+ PROJECT 2027 davom etmoqda. Omad! 💪",
+            "🚀 A+ GURUHIDA O'QISH SIZGA HAM NASIB ETSIN. Omad! 💪",
             reply_markup=main_menu(is_admin(message.from_user.id))
         )
         return
@@ -343,7 +343,7 @@ async def final_exam(message: Message):
             await message.answer("⏯ Sizda boshlangan yakuniy sinov mavjud. /resume_exam buyrug'i bilan davom ettiring.")
         return
     if qcount < config.final_question_count:
-        await message.answer(f"⏳ Yakuniy sinov haqiqiy Milliy sertifikat darajasida 28-dekabr kuni Ishtixon sh. Kelajak markazida bo'lib o'tadi. Yakuniy sinovga qatnashib 450 000 so'mlik pul mukofoti va 1 050 000 so'mlik grant yutish imkoniga ega bo'lasiz")
+        await message.answer(f"⏳ Yakuniy sinovga qatnashib pul mukofotiga ega bo'ling va o'z darajangizni aniqlang.\n Sinov 28-dekabr kuni Ishtixon sh. Kelajak markazi binosida bo'lib o'tadi.\n <b>Mukofot jamg'armasi grant va pul 2 550 00<\b>")
         return
     async with get_pool().acquire() as c:
         rows = await c.fetch("SELECT * FROM exam_questions ORDER BY random() LIMIT $1", config.final_question_count)
@@ -573,11 +573,13 @@ async def profile(message: Message):
 async def about(message: Message):
     await message.answer(
         f"🎯 {config.project_name}\n\n"
-        f"📅 Davomiyligi: {config.project_days} kun\n"
+        f"📅 Qabul davomiyligi: {config.project_days} kun\n"
         f"⚖️ Ball taqsimoti: 📚 {config.lesson_weight}% darslar + 📝 {config.exam_weight}% yakuniy sinov\n"
-        f"📝 Yakuniy sinov: {config.final_question_count} savol, bir urinish\n"
+        f"📝 Yakuniy sinov: Kelajak markazida {config.final_question_count} savol, 100 daqiqa\n"
         "🏆 Natijalar 1000 ballik ichki reytingga o'tkaziladi.\n"
-        "🎓 Sertifikat loyiha ichki sertifikati hisoblanadi.\n\n"
+        "🎓 A+ GURUHIGA faqat 20 ta eng yuqori natija olganlar qabul qilinadi.\n"
+        "Har oy yangi kuchi o'quvchi qabul qilinishi mumkin. Bir o'quvchi ketadi o'rniga bir kuchi o'quvchi olinadi.\n"
+        "Ikkita o'quvchi bepul o'qish uchun grant yutishi mumkin 3 oy imkoniyat bor\n\n"
         "🚀 Maqsad — A+ olish!"
     )
 
