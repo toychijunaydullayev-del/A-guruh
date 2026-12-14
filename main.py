@@ -334,13 +334,19 @@ async def final_exam(message: Message):
     async with get_pool().acquire() as c:
         existing = await c.fetchrow("SELECT * FROM exam_attempts WHERE user_id=$1", uid)
         qcount = await c.fetchval("SELECT COUNT(*) FROM exam_questions")
-        if existing:
+       if existing:
         if existing["is_submitted"]:
-            await message.answer(f"✅ Yakuniy sinov topshirilgan: {existing['correct_count']}/{existing['total_count']} "
-                                 f"({float(existing['percentage']):.1f}%)\n"
-                                 "🔒 Bir urinish qoidasi amal qiladi.")
+            await message.answer(
+                f"✅ Yakuniy sinov topshirilgan: {existing['correct_count']}/{existing['total_count']} "
+                f"({float(existing['percentage']):.1f}%)\n"
+                "🔒 Bir urinish qoidasi amal qiladi.",
+                parse_mode="HTML",
+            )
         else:
-            await message.answer("⏯ Sizda boshlangan yakuniy sinov mavjud. /resume_exam buyrug'i bilan davom ettiring.")
+            await message.answer(
+                "⏯ Sizda boshlangan yakuniy sinov mavjud. /resume_exam buyrug'i bilan davom ettiring.",
+                parse_mode="HTML",
+            )
         return
     if qcount < config.final_question_count:
         await message.answer(
